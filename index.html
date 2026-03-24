@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>智農綠舟 - 監控與控制面板</title>
+    <style>
+        :root {
+            --primary: #007bff; --success: #28A745; --danger: #DC3545; --warning: #ffc107;
+            --bg: #f4f7f6; --card-bg: #ffffff; --log-bg: #1e1e1e; --log-text: #d4d4d4;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg); color: #333; margin: 0; padding: 15px;
+            -webkit-text-size-adjust: 100%; /* 防止 iOS 旋轉時字體放大 */
+        }
+        h1 { text-align: center; color: #2c3e50; font-weight: 800; margin-bottom: 5px; }
+        .ios-notice { text-align: center; font-size: 0.85rem; color: #dc3545; font-weight: bold; margin-bottom: 20px; }
+        
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1000px; margin: 0 auto; }
+        
+        .card { background: var(--card-bg); border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .full-width { grid-column: 1 / -1; } /* 讓攝影機區塊橫跨兩欄 */
+        .card h2 { margin-top: 0; font-size: 1.2rem; color: #34495e; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        
+        /* 攝影機容器 */
+        .video-container { position: relative; width: 100%; max-height: 450px; background: #000; border-radius: 8px; overflow: hidden; display: flex; justify-content: center; align-items: center; }
+        #webcam-feed { width: 100%; height: auto; max-height: 450px; object-fit: cover; }
+        
+        .status-box { padding: 10px; border-radius: 6px; margin-bottom: 10px; font-weight: bold; text-align: center;}
+        .status-default { background: #e9ecef; color: #495057; }
+        .status-success { background: #d4edda; color: #155724; }
+        .status-error   { background: #f8d7da; color: #721c24; }
+
+        .log-box {
+            background-color: var(--log-bg); color: var(--log-text); font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem; height: 100px; overflow-y: auto; padding: 10px; border-radius: 6px; margin-bottom: 15px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+            -webkit-overflow-scrolling: touch; /* iOS 順暢滾動 */
+        }
+        .log-entry { margin-bottom: 4px; border-bottom: 1px solid #333; padding-bottom: 2px; }
+        .log-time { color: #888; font-size: 0.8em; margin-right: 5px; }
+        .log-rx { color: #4af626; font-weight: bold; } 
+        .log-tx { color: #569cd6; font-weight: bold; } 
+        .log-sys { color: #ffeb3b; font-style: italic; } 
+
+        button { padding: 12px 15px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; background: var(--primary); color: white; width: 100%; margin-bottom: 10px; font-size: 1rem; -webkit-appearance: none; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        
+        .panel-section { background: #f8f9fa; padding: 12px; border-radius: 8px; margin-bottom: 15px; border: 1px solid #e9ecef; }
+        .panel-title { font-size: 0.95rem; font-weight: bold; color: #495057; margin-bottom: 10px; border-bottom: 1px solid #dee2e6; padding-bottom: 5px; }
+        
+        .data-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .data-item { background: #eef2f5; padding: 10px; border-radius: 8px; text-align: center; }
+        .data-value { font-size: 1.4rem; font-weight: bold; color: var(--primary); margin-top: 5px; }
+
+        .control-group { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding: 10px; background: #fff; border-radius: 8px; border: 1px solid #eee; }
+        .input-group { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
+        .input-group input[type="number"] { width: 70px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; text-align: center; font-weight: bold; font-size: 1rem; -webkit-appearance: none; }
+
+        /* 滑動開關 */
+        .switch { position: relative; display: inline-block; width: 54px; height: 28px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 28px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--success); }
+        input:disabled + .slider { background-color: #e9ecef; cursor: not-allowed;}
+        input:checked + .slider:before { transform: translateX(26px); }
+        #toggle-auto-mode:checked + .slider { background-color: var(--warning); }
+
+        @media (max-width: 768px) { 
+            .container { grid-template-columns: 1fr; } 
+            .full-width { grid-column: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<h1>🌱 智農綠舟</h1>
+<div class="ios-notice">※ iOS 裝置請使用支援網頁藍牙的 App（如 Bluefy 或 WebBLE）開啟此網頁</div>
+
+<div class="container">
+    
+    <div class="card full-width">
+        <h2>📷 現場即時影像 (Live Camera)</h2>
+        <div class="video-container">
+            <video id="webcam-feed" autoplay playsinline muted></video>
+        </div>
+        <div id="camera-status" style="text-align: center; margin-top: 10px; font-weight: bold; color: #666; font-size: 0.9rem;">
+            ⏳ 正在請求相機權限...
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Micro:bit A (環境採集)</h2>
+        <div id="status-a" class="status-box status-default">狀態：等待連接...</div>
+        <div id="log-a" class="log-box"><div class="log-entry"><span class="log-sys">系統: 等待連接...</span></div></div>
+        <button id="btn-connect-a">連線 Micro:bit A</button>
+
+        <div class="panel-section" style="background: #fff3cd; border-color: #ffeeba;">
+            <div class="control-group" style="background: transparent; border: none; padding: 0; margin-bottom: 0;">
+                <span style="font-weight: bold; color: #856404;">🛠️ 測試模式 (阻擋實體數據)</span>
+                <label class="switch"><input type="checkbox" id="toggle-test-mode"><span class="slider"></span></label>
+            </div>
+            <div id="test-inputs-panel" style="display: none; margin-top: 15px;">
+                <div class="input-group"><span>🌡️ 溫度 (°C):</span><input type="number" id="test-temp" value="25"></div>
+                <div class="input-group"><span>💧 水位 (0-1023):</span><input type="number" id="test-water" value="200"></div>
+                <div class="input-group"><span>💨 風速 (m/s):</span><input type="number" id="test-wind" value="3.5" step="0.1"></div>
+                <div class="input-group"><span>🌱 土壤濕度 (0-1023):</span><input type="number" id="test-soil" value="500"></div>
+            </div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">⚙️ 自動控制啟動指標 (閾值)</div>
+            <div class="input-group"><span>🌡️ 高溫啟動 (>= °C):</span><input type="number" id="thresh-temp" value="30"></div>
+            <div class="input-group"><span>🌊 高水位啟動 (>=):</span><input type="number" id="thresh-water" value="600"></div>
+            <div class="input-group"><span>🚿 低濕度啟動 (<=):</span><input type="number" id="thresh-soil" value="300"></div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">📊 實時環境數據</div>
+            <div class="data-grid">
+                <div class="data-item">🌡️ 溫度 <div class="data-value" id="val-temp">-- °C</div></div>
+                <div class="data-item">💧 水位 <div class="data-value" id="val-water">--</div></div>
+                <div class="data-item">💨 風速 <div class="data-value" id="val-wind">-- m/s</div></div>
+                <div class="data-item">🌱 濕度 <div class="data-value" id="val-soil">--</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Micro:bit B (溫室執行設備)</h2>
+        <div id="status-b" class="status-box status-default">狀態：等待連接...</div>
+        <div id="log-b" class="log-box"><div class="log-entry"><span class="log-sys">系統: 等待連接...</span></div></div>
+        <button id="btn-connect-b">連線 Micro:bit B</button>
+
+        <div class="panel-section" style="background: #e6f7ff; border-color: #b3e5fc; border-left: 5px solid #0288d1;">
+            <div class="control-group" style="background: transparent; border: none; padding: 0; margin-bottom: 0;">
+                <span style="font-weight: bold; color: #0277bd;">🤖 自動模式 (依據指標運行)</span>
+                <label class="switch"><input type="checkbox" id="toggle-auto-mode" disabled><span class="slider"></span></label>
+            </div>
+            <div style="font-size: 0.8rem; color: #555; margin-top: 5px;">※ 啟用時，將根據左側環境數據自動控制設備。手動切換將自動停止此模式。</div>
+        </div>
+
+        <div class="panel-section">
+            <div class="panel-title">⚙️ 設備控制 (集中控制)</div>
+            
+            <div class="control-group">
+                <span>🪟 智能窗戶 (Window)</span>
+                <label class="switch"><input type="checkbox" id="toggle-window-b" disabled><span class="slider"></span></label>
+            </div>
+            <div class="control-group">
+                <span>🌊 抽水馬達 (Pump)</span>
+                <label class="switch"><input type="checkbox" id="toggle-pump-b" disabled><span class="slider"></span></label>
+            </div>
+            <div class="control-group">
+                <span>🚿 灌溉系統 (Irrigation)</span>
+                <label class="switch"><input type="checkbox" id="toggle-irrigation-b" disabled><span class="slider"></span></label>
+            </div>
+            <div class="control-group">
+                <span>🌀 循環風扇 (Fan) 聯動 A&B</span>
+                <label class="switch"><input type="checkbox" id="toggle-fan-b" disabled><span class="slider"></span></label>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/* ================= 攝影機 (Webcam) 啟動邏輯 ================= */
+async function initCamera() {
+    const videoElement = document.getElementById('webcam-feed');
+    const cameraStatus = document.getElementById('camera-status');
+    try {
+        // 請求攝影機畫面，優先使用後置鏡頭(對應環境監控)
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+            video: { facingMode: "environment" } 
+        });
+        videoElement.srcObject = stream;
+        cameraStatus.textContent = "✅ 即時影像連線成功";
+        cameraStatus.style.color = "#28A745";
+    } catch (err) {
+        console.error("相機存取失敗:", err);
+        cameraStatus.textContent = "❌ 無法存取相機，請檢查瀏覽器權限或是否使用 HTTPS";
+        cameraStatus.style.color = "#DC3545";
+    }
+}
+// 網頁載入後立即執行相機啟動
+window.addEventListener('load', initCamera);
+
+
+/* ================= 藍牙通訊與設備邏輯 (保持不變) ================= */
+class MicroBitBluetooth {
+    constructor(name, statusId, logId) {
+        this.name = name; this.statusId = statusId; this.logId = logId;
+        this.device = null; this.rxChar = null; this.eventTarget = new EventTarget();
+        this.UUIDS = {
+            UART_SERVICE: "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+            TX_CHARACTERISTIC: "6e400002-b5a3-f393-e0a9-e50e24dcca9e",
+            RX_CHARACTERISTIC: "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
+        };
+    }
+    updateStatus(msg, type = 'default') {
+        const el = document.getElementById(this.statusId);
+        if (el) { el.textContent = msg; el.className = `status-box status-${type}`; }
+    }
+    addLog(direction, data) {
+        const logEl = document.getElementById(this.logId);
+        if (!logEl) return;
+        const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
+        let content = direction === 'RX' ? `<span class="log-rx">📥 收到:</span> ${data}` :
+                      direction === 'TX' ? `<span class="log-tx">📤 發送:</span> ${data}` :
+                      `<span class="log-sys">⚠️ 系統: ${data}</span>`;
+        const entryDiv = document.createElement("div"); entryDiv.className = "log-entry";
+        entryDiv.innerHTML = `<span class="log-time">[${time}]</span> ${content}`;
+        logEl.appendChild(entryDiv);
+        while (logEl.children.length > 10) logEl.removeChild(logEl.firstChild);
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+    async connect() {
+        try {
+            this.updateStatus(`搜尋 智農綠舟 ${this.name}...`); this.addLog('SYS', '請求藍牙連接中...');
+            this.device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "BBC micro:bit" }], optionalServices: [this.UUIDS.UART_SERVICE] });
+            this.device.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+            const server = await this.device.gatt.connect();
+            const service = await server.getPrimaryService(this.UUIDS.UART_SERVICE);
+            const txChar = await service.getCharacteristic(this.UUIDS.TX_CHARACTERISTIC);
+            await txChar.startNotifications();
+            txChar.addEventListener("characteristicvaluechanged", (e) => this.handleData(e));
+            this.rxChar = await service.getCharacteristic(this.UUIDS.RX_CHARACTERISTIC);
+            this.updateStatus(`✅ 綠舟 ${this.name} 已連接`, "success"); this.addLog('SYS', '藍牙連接成功！');
+            this.eventTarget.dispatchEvent(new Event("connected"));
+        } catch (err) {
+            this.updateStatus(`❌ 連接失敗`, "error"); this.addLog('SYS', `連接錯誤: ${err.message}`);
+        }
+    }
+    onDisconnected() {
+        this.updateStatus(`⚠️ 綠舟 ${this.name} 已斷線`, "error"); this.addLog('SYS', '設備已斷線。');
+        this.device = null; this.rxChar = null; this.eventTarget.dispatchEvent(new Event("disconnected"));
+    }
+    handleData(event) {
+        const text = new TextDecoder().decode(event.target.value).trim();
+        if (text) { this.addLog('RX', text); this.eventTarget.dispatchEvent(new CustomEvent("data", { detail: text })); }
+    }
+    async send(message) {
+        if (!this.rxChar) return;
+        try {
+            await this.rxChar.writeValue(new TextEncoder().encode(message + "\n"));
+            this.addLog('TX', message);
+        } catch (err) { this.addLog('SYS', `發送失敗: ${err.message}`); }
+    }
+}
+
+const uBitA = new MicroBitBluetooth("A", "status-a", "log-a");
+const uBitB = new MicroBitBluetooth("B", "status-b", "log-b");
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+let currentData = { temp: 0, water: 0, wind: 0, soil: 0 };
+let isTestMode = false;
+let sendQueue = Promise.resolve();
+
+function updateDataDisplay(t, w, wi, s) {
+    currentData = { temp: parseFloat(t), water: parseFloat(w), wind: parseFloat(wi), soil: parseFloat(s) };
+    document.getElementById("val-temp").textContent = currentData.temp + " °C";
+    document.getElementById("val-water").textContent = currentData.water;
+    document.getElementById("val-wind").textContent = currentData.wind + " m/s";
+    document.getElementById("val-soil").textContent = currentData.soil;
+    evaluateAutoMode();
+}
+
+function evaluateAutoMode() {
+    const autoModeToggle = document.getElementById('toggle-auto-mode');
+    if (!autoModeToggle.checked) return;
+
+    const tTemp = parseFloat(document.getElementById('thresh-temp').value);
+    const tWater = parseFloat(document.getElementById('thresh-water').value);
+    const tSoil = parseFloat(document.getElementById('thresh-soil').value);
+
+    const needWindowAndFan = currentData.temp >= tTemp;
+    const needPump = currentData.water >= tWater;
+    const needIrri = currentData.soil <= tSoil;
+
+    let stateChanged = false;
+
+    if (togglesB.window.checked !== needWindowAndFan) { togglesB.window.checked = needWindowAndFan; stateChanged = true; }
+    if (togglesB.fan.checked !== needWindowAndFan) { togglesB.fan.checked = needWindowAndFan; stateChanged = true; }
+    if (togglesB.pump.checked !== needPump) { togglesB.pump.checked = needPump; stateChanged = true; }
+    if (togglesB.irrigation.checked !== needIrri) { togglesB.irrigation.checked = needIrri; stateChanged = true; }
+
+    if (stateChanged) {
+        uBitB.addLog('SYS', '🤖 自動模式介入：跨越啟動指標');
+        queueSendCommands();
+    }
+}
+
+function queueSendCommands() {
+    const windowState = togglesB.window.checked ? "on" : "off";
+    const pumpState = togglesB.pump.checked ? "on" : "off";
+    const irrigationState = togglesB.irrigation.checked ? "on" : "off";
+    const fanState = togglesB.fan.checked ? "on" : "off";
+    const commandString = `${windowState},${pumpState},${irrigationState},${fanState}`;
+    
+    sendQueue = sendQueue.then(async () => {
+        for (let i = 1; i <= 3; i++) {
+            await uBitB.send(commandString);
+            await uBitA.send(fanState);
+            if (i < 3) await sleep(200);
+        }
+    }).catch(err => console.error(err));
+}
+
+const togglesB = {
+    window: document.getElementById("toggle-window-b"),
+    pump: document.getElementById("toggle-pump-b"),
+    irrigation: document.getElementById("toggle-irrigation-b"),
+    fan: document.getElementById("toggle-fan-b")
+};
+
+Object.values(togglesB).forEach(toggle => {
+    toggle.addEventListener("change", (e) => {
+        const autoModeToggle = document.getElementById('toggle-auto-mode');
+        if (autoModeToggle.checked) {
+            autoModeToggle.checked = false;
+            uBitB.addLog('SYS', '✋ 手動介入：自動模式已暫停');
+        }
+        queueSendCommands();
+    });
+});
+
+document.getElementById('toggle-auto-mode').addEventListener('change', (e) => {
+    if (e.target.checked) {
+        uBitB.addLog('SYS', '🤖 自動模式開啟');
+        evaluateAutoMode();
+    } else {
+        uBitB.addLog('SYS', '⏸️ 自動模式關閉');
+    }
+});
+
+document.getElementById('toggle-test-mode').addEventListener('change', (e) => {
+    isTestMode = e.target.checked;
+    document.getElementById('test-inputs-panel').style.display = isTestMode ? 'block' : 'none';
+    if(isTestMode) {
+        uBitA.addLog('SYS', '🛠️ 測試模式開啟：屏蔽實體數據');
+        updateDataDisplay(
+            document.getElementById('test-temp').value,
+            document.getElementById('test-water').value,
+            document.getElementById('test-wind').value,
+            document.getElementById('test-soil').value
+        );
+    } else {
+        uBitA.addLog('SYS', '🛠️ 測試模式關閉：恢復接收實體數據');
+    }
+});
+
+['test-temp', 'test-water', 'test-wind', 'test-soil'].forEach(id => {
+    document.getElementById(id).addEventListener('input', () => {
+        if(isTestMode) {
+            updateDataDisplay(
+                document.getElementById('test-temp').value,
+                document.getElementById('test-water').value,
+                document.getElementById('test-wind').value,
+                document.getElementById('test-soil').value
+            );
+        }
+    });
+});
+
+['thresh-temp', 'thresh-water', 'thresh-soil'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => {
+        evaluateAutoMode();
+    });
+});
+
+document.getElementById("btn-connect-a").addEventListener("click", () => uBitA.connect());
+document.getElementById("btn-connect-b").addEventListener("click", () => uBitB.connect());
+
+uBitB.eventTarget.addEventListener("connected", () => {
+    Object.values(togglesB).forEach(toggle => toggle.disabled = false);
+    document.getElementById('toggle-auto-mode').disabled = false;
+});
+uBitB.eventTarget.addEventListener("disconnected", () => {
+    Object.values(togglesB).forEach(toggle => toggle.disabled = true);
+    document.getElementById('toggle-auto-mode').disabled = true;
+});
+
+uBitA.eventTarget.addEventListener("data", (e) => {
+    if (isTestMode) return;
+    const parts = e.detail.split(",");
+    if(parts.length >= 4) {
+        updateDataDisplay(parts[0], parts[1], parts[2], parts[3]);
+        document.getElementById('test-temp').value = parts[0];
+        document.getElementById('test-water').value = parts[1];
+        document.getElementById('test-wind').value = parts[2];
+        document.getElementById('test-soil').value = parts[3];
+    }
+});
+</script>
+</body>
+</html>

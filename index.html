@@ -12,18 +12,16 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
             background-color: var(--bg); color: #333; margin: 0; padding: 15px;
-            -webkit-text-size-adjust: 100%; /* 防止 iOS 旋轉時字體放大 */
+            -webkit-text-size-adjust: 100%;
         }
         h1 { text-align: center; color: #2c3e50; font-weight: 800; margin-bottom: 5px; }
         .ios-notice { text-align: center; font-size: 0.85rem; color: #dc3545; font-weight: bold; margin-bottom: 20px; }
         
         .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1000px; margin: 0 auto; }
-        
         .card { background: var(--card-bg); border-radius: 12px; padding: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-        .full-width { grid-column: 1 / -1; } /* 讓攝影機區塊橫跨兩欄 */
+        .full-width { grid-column: 1 / -1; }
         .card h2 { margin-top: 0; font-size: 1.2rem; color: #34495e; border-bottom: 2px solid #eee; padding-bottom: 10px; }
         
-        /* 攝影機容器 */
         .video-container { position: relative; width: 100%; max-height: 450px; background: #000; border-radius: 8px; overflow: hidden; display: flex; justify-content: center; align-items: center; }
         #webcam-feed { width: 100%; height: auto; max-height: 450px; object-fit: cover; }
         
@@ -35,7 +33,7 @@
         .log-box {
             background-color: var(--log-bg); color: var(--log-text); font-family: 'Courier New', Courier, monospace;
             font-size: 0.85rem; height: 100px; overflow-y: auto; padding: 10px; border-radius: 6px; margin-bottom: 15px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
-            -webkit-overflow-scrolling: touch; /* iOS 順暢滾動 */
+            -webkit-overflow-scrolling: touch;
         }
         .log-entry { margin-bottom: 4px; border-bottom: 1px solid #333; padding-bottom: 2px; }
         .log-time { color: #888; font-size: 0.8em; margin-right: 5px; }
@@ -58,7 +56,6 @@
         .input-group { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.9rem; }
         .input-group input[type="number"] { width: 70px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; text-align: center; font-weight: bold; font-size: 1rem; -webkit-appearance: none; }
 
-        /* 滑動開關 */
         .switch { position: relative; display: inline-block; width: 54px; height: 28px; }
         .switch input { opacity: 0; width: 0; height: 0; }
         .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 28px; }
@@ -106,7 +103,8 @@
                 <div class="input-group"><span>🌡️ 溫度 (°C):</span><input type="number" id="test-temp" value="25"></div>
                 <div class="input-group"><span>💧 水位 (0-1023):</span><input type="number" id="test-water" value="200"></div>
                 <div class="input-group"><span>💨 風速 (m/s):</span><input type="number" id="test-wind" value="3.5" step="0.1"></div>
-                <div class="input-group"><span>🌱 土壤濕度 (0-1023):</span><input type="number" id="test-soil" value="500"></div>
+                <div class="input-group"><span>🌱 濕度 (0-1023):</span><input type="number" id="test-soil" value="500"></div>
+                <div class="input-group"><span>💡 光線 (0-255):</span><input type="number" id="test-light" value="150"></div>
             </div>
         </div>
 
@@ -115,6 +113,7 @@
             <div class="input-group"><span>🌡️ 高溫啟動 (>= °C):</span><input type="number" id="thresh-temp" value="30"></div>
             <div class="input-group"><span>🌊 高水位啟動 (>=):</span><input type="number" id="thresh-water" value="600"></div>
             <div class="input-group"><span>🚿 低濕度啟動 (<=):</span><input type="number" id="thresh-soil" value="300"></div>
+            <div class="input-group"><span>💡 低光照啟動 (<=):</span><input type="number" id="thresh-light" value="50"></div>
         </div>
 
         <div class="panel-section">
@@ -124,6 +123,7 @@
                 <div class="data-item">💧 水位 <div class="data-value" id="val-water">--</div></div>
                 <div class="data-item">💨 風速 <div class="data-value" id="val-wind">-- m/s</div></div>
                 <div class="data-item">🌱 濕度 <div class="data-value" id="val-soil">--</div></div>
+                <div class="data-item full-width">💡 光線感測值 <div class="data-value" id="val-light">--</div></div>
             </div>
         </div>
     </div>
@@ -161,6 +161,10 @@
                 <span>🌀 循環風扇 (Fan) 聯動 A&B</span>
                 <label class="switch"><input type="checkbox" id="toggle-fan-b" disabled><span class="slider"></span></label>
             </div>
+            <div class="control-group">
+                <span>💡 植物生長燈 (Light) 聯動 A</span>
+                <label class="switch"><input type="checkbox" id="toggle-light-a" disabled><span class="slider"></span></label>
+            </div>
         </div>
     </div>
 </div>
@@ -171,10 +175,7 @@ async function initCamera() {
     const videoElement = document.getElementById('webcam-feed');
     const cameraStatus = document.getElementById('camera-status');
     try {
-        // 請求攝影機畫面，優先使用後置鏡頭(對應環境監控)
-        const stream = await navigator.mediaDevices.getUserMedia({ 
-            video: { facingMode: "environment" } 
-        });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
         videoElement.srcObject = stream;
         cameraStatus.textContent = "✅ 即時影像連線成功";
         cameraStatus.style.color = "#28A745";
@@ -184,11 +185,9 @@ async function initCamera() {
         cameraStatus.style.color = "#DC3545";
     }
 }
-// 網頁載入後立即執行相機啟動
 window.addEventListener('load', initCamera);
 
-
-/* ================= 藍牙通訊與設備邏輯 (保持不變) ================= */
+/* ================= 藍牙通訊邏輯 ================= */
 class MicroBitBluetooth {
     constructor(name, statusId, logId) {
         this.name = name; this.statusId = statusId; this.logId = logId;
@@ -254,16 +253,18 @@ const uBitA = new MicroBitBluetooth("A", "status-a", "log-a");
 const uBitB = new MicroBitBluetooth("B", "status-b", "log-b");
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-let currentData = { temp: 0, water: 0, wind: 0, soil: 0 };
+let currentData = { temp: 0, water: 0, wind: 0, soil: 0, light: 0 };
 let isTestMode = false;
 let sendQueue = Promise.resolve();
 
-function updateDataDisplay(t, w, wi, s) {
-    currentData = { temp: parseFloat(t), water: parseFloat(w), wind: parseFloat(wi), soil: parseFloat(s) };
+/* ================= 核心邏輯 ================= */
+function updateDataDisplay(t, w, wi, s, l) {
+    currentData = { temp: parseFloat(t), water: parseFloat(w), wind: parseFloat(wi), soil: parseFloat(s), light: parseFloat(l) };
     document.getElementById("val-temp").textContent = currentData.temp + " °C";
     document.getElementById("val-water").textContent = currentData.water;
     document.getElementById("val-wind").textContent = currentData.wind + " m/s";
     document.getElementById("val-soil").textContent = currentData.soil;
+    document.getElementById("val-light").textContent = currentData.light;
     evaluateAutoMode();
 }
 
@@ -274,17 +275,20 @@ function evaluateAutoMode() {
     const tTemp = parseFloat(document.getElementById('thresh-temp').value);
     const tWater = parseFloat(document.getElementById('thresh-water').value);
     const tSoil = parseFloat(document.getElementById('thresh-soil').value);
+    const tLight = parseFloat(document.getElementById('thresh-light').value);
 
     const needWindowAndFan = currentData.temp >= tTemp;
     const needPump = currentData.water >= tWater;
     const needIrri = currentData.soil <= tSoil;
+    const needLight = currentData.light <= tLight;
 
     let stateChanged = false;
 
-    if (togglesB.window.checked !== needWindowAndFan) { togglesB.window.checked = needWindowAndFan; stateChanged = true; }
-    if (togglesB.fan.checked !== needWindowAndFan) { togglesB.fan.checked = needWindowAndFan; stateChanged = true; }
-    if (togglesB.pump.checked !== needPump) { togglesB.pump.checked = needPump; stateChanged = true; }
-    if (togglesB.irrigation.checked !== needIrri) { togglesB.irrigation.checked = needIrri; stateChanged = true; }
+    if (togglesAll.window.checked !== needWindowAndFan) { togglesAll.window.checked = needWindowAndFan; stateChanged = true; }
+    if (togglesAll.fan.checked !== needWindowAndFan) { togglesAll.fan.checked = needWindowAndFan; stateChanged = true; }
+    if (togglesAll.pump.checked !== needPump) { togglesAll.pump.checked = needPump; stateChanged = true; }
+    if (togglesAll.irrigation.checked !== needIrri) { togglesAll.irrigation.checked = needIrri; stateChanged = true; }
+    if (togglesAll.light.checked !== needLight) { togglesAll.light.checked = needLight; stateChanged = true; }
 
     if (stateChanged) {
         uBitB.addLog('SYS', '🤖 自動模式介入：跨越啟動指標');
@@ -293,29 +297,39 @@ function evaluateAutoMode() {
 }
 
 function queueSendCommands() {
-    const windowState = togglesB.window.checked ? "on" : "off";
-    const pumpState = togglesB.pump.checked ? "on" : "off";
-    const irrigationState = togglesB.irrigation.checked ? "on" : "off";
-    const fanState = togglesB.fan.checked ? "on" : "off";
-    const commandString = `${windowState},${pumpState},${irrigationState},${fanState}`;
+    // 取得所有開關狀態
+    const windowState = togglesAll.window.checked ? "on" : "off";
+    const pumpState = togglesAll.pump.checked ? "on" : "off";
+    const irrigationState = togglesAll.irrigation.checked ? "on" : "off";
+    const fanState = togglesAll.fan.checked ? "on" : "off";
+    const lightState = togglesAll.light.checked ? "on" : "off";
+    
+    // 組合給 B 的字串 (window,pump,irrigation,fan)
+    const commandStringB = `${windowState},${pumpState},${irrigationState},${fanState}`;
+    
+    // 組合給 A 的字串 (fan,light)
+    const commandStringA = `${fanState},${lightState}`;
     
     sendQueue = sendQueue.then(async () => {
         for (let i = 1; i <= 3; i++) {
-            await uBitB.send(commandString);
-            await uBitA.send(fanState);
+            await uBitB.send(commandStringB);
+            await uBitA.send(commandStringA);
             if (i < 3) await sleep(200);
         }
     }).catch(err => console.error(err));
 }
 
-const togglesB = {
+// 整合所有開關
+const togglesAll = {
     window: document.getElementById("toggle-window-b"),
     pump: document.getElementById("toggle-pump-b"),
     irrigation: document.getElementById("toggle-irrigation-b"),
-    fan: document.getElementById("toggle-fan-b")
+    fan: document.getElementById("toggle-fan-b"),
+    light: document.getElementById("toggle-light-a")
 };
 
-Object.values(togglesB).forEach(toggle => {
+// 綁定開關手動點擊事件
+Object.values(togglesAll).forEach(toggle => {
     toggle.addEventListener("change", (e) => {
         const autoModeToggle = document.getElementById('toggle-auto-mode');
         if (autoModeToggle.checked) {
@@ -344,53 +358,73 @@ document.getElementById('toggle-test-mode').addEventListener('change', (e) => {
             document.getElementById('test-temp').value,
             document.getElementById('test-water').value,
             document.getElementById('test-wind').value,
-            document.getElementById('test-soil').value
+            document.getElementById('test-soil').value,
+            document.getElementById('test-light').value
         );
     } else {
         uBitA.addLog('SYS', '🛠️ 測試模式關閉：恢復接收實體數據');
     }
 });
 
-['test-temp', 'test-water', 'test-wind', 'test-soil'].forEach(id => {
+// 監聽所有測試輸入框與閾值輸入框
+['test-temp', 'test-water', 'test-wind', 'test-soil', 'test-light'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => {
         if(isTestMode) {
             updateDataDisplay(
                 document.getElementById('test-temp').value,
                 document.getElementById('test-water').value,
                 document.getElementById('test-wind').value,
-                document.getElementById('test-soil').value
+                document.getElementById('test-soil').value,
+                document.getElementById('test-light').value
             );
         }
     });
 });
 
-['thresh-temp', 'thresh-water', 'thresh-soil'].forEach(id => {
-    document.getElementById(id).addEventListener('change', () => {
-        evaluateAutoMode();
-    });
+['thresh-temp', 'thresh-water', 'thresh-soil', 'thresh-light'].forEach(id => {
+    document.getElementById(id).addEventListener('change', () => evaluateAutoMode() );
 });
 
+/* ================= 藍牙連線與解鎖 ================= */
 document.getElementById("btn-connect-a").addEventListener("click", () => uBitA.connect());
 document.getElementById("btn-connect-b").addEventListener("click", () => uBitB.connect());
 
+// 當 B 連接時解鎖 B 的相關設備與自動模式
 uBitB.eventTarget.addEventListener("connected", () => {
-    Object.values(togglesB).forEach(toggle => toggle.disabled = false);
+    togglesAll.window.disabled = false;
+    togglesAll.pump.disabled = false;
+    togglesAll.irrigation.disabled = false;
+    togglesAll.fan.disabled = false;
     document.getElementById('toggle-auto-mode').disabled = false;
 });
 uBitB.eventTarget.addEventListener("disconnected", () => {
-    Object.values(togglesB).forEach(toggle => toggle.disabled = true);
+    togglesAll.window.disabled = true;
+    togglesAll.pump.disabled = true;
+    togglesAll.irrigation.disabled = true;
+    togglesAll.fan.disabled = true;
     document.getElementById('toggle-auto-mode').disabled = true;
 });
 
+// 當 A 連接時解鎖 A 的植物生長燈
+uBitA.eventTarget.addEventListener("connected", () => {
+    togglesAll.light.disabled = false;
+});
+uBitA.eventTarget.addEventListener("disconnected", () => {
+    togglesAll.light.disabled = true;
+});
+
+// 接收真實數據 (新增光線解析)
 uBitA.eventTarget.addEventListener("data", (e) => {
     if (isTestMode) return;
     const parts = e.detail.split(",");
-    if(parts.length >= 4) {
-        updateDataDisplay(parts[0], parts[1], parts[2], parts[3]);
+    // 確保有收到 5 個數值才處理 (溫度,水位,風速,濕度,光線)
+    if(parts.length >= 5) {
+        updateDataDisplay(parts[0], parts[1], parts[2], parts[3], parts[4]);
         document.getElementById('test-temp').value = parts[0];
         document.getElementById('test-water').value = parts[1];
         document.getElementById('test-wind').value = parts[2];
         document.getElementById('test-soil').value = parts[3];
+        document.getElementById('test-light').value = parts[4];
     }
 });
 </script>
